@@ -1,68 +1,52 @@
-import { Pressable, StyleSheet, Text } from "react-native";
-import { CustomButtonProps, CustomButtonVariant } from "../utils/types/ButtonProps";
-import { colors, radius, spacing } from "../theme/styles";
+// src/components/CustomButton.tsx
+import React from 'react';
+import { TouchableOpacity, Text, StyleSheet, ActivityIndicator } from 'react-native';
+import { useTheme } from '../contexts/ThemeContext';
 
-export default function CustomButton({
-  title,
-  onPressButton,
-  variant = "primary",
-  disabled = false,
-}: CustomButtonProps) {
-  const styles = getStyles(variant, disabled);
-
-  return (
-    <Pressable
-      style={({ pressed }) => [
-        styles.button,
-        pressed && !disabled ? styles.pressed : null,
-        {/*Aplica los estilos de styles.Button y la opacidad de pressed sólo si está presionado y no está desahabilitado*/}
-      ]}
-      onPress={onPressButton}
-      disabled={disabled}
-    >
-      <Text style={styles.buttonText}>{title}</Text>
-    </Pressable>
-  );
+interface CustomButtonProps {
+  title: string;
+  onPress: () => void;
+  loading?: boolean;
+  variant?: 'primary' | 'danger';
 }
 
-const getStyles = (variant: CustomButtonVariant, disabled: boolean) =>
-  StyleSheet.create({
-    button: {
-      backgroundColor: disabled
-        ? colors.surfaceAlt
-        : variant === "primary"
-        ? colors.accent
-        : variant === "secondary"
-        ? colors.surfaceAlt
-        : "transparent",
-      borderColor:
-        variant === "secondary"
-          ? colors.border
-          : variant === "tertiary"
-          ? "transparent"
-          : colors.accent,
-      borderWidth: variant === "tertiary" ? 0 : 1,
-      minWidth: 180,
-      paddingVertical: spacing.sm + 4,
-      paddingHorizontal: spacing.md,
-      borderRadius: radius.sm,
-      alignItems: "center",
-      justifyContent: "center",
-      marginTop: spacing.sm,
-    },
-    pressed: {
-      opacity: 0.85,
-    },
-    buttonText: {
-      color: disabled
-        ? colors.textSecondary
-        : variant === "primary"
-        ? colors.accentText
-        : variant === "tertiary"
-        ? colors.accent
-        : colors.textPrimary,
-      fontWeight: "600",
-      fontSize: variant === "tertiary" ? 13 : 15,
-      letterSpacing: 0.3,
-    },
-  });
+export const CustomButton: React.FC<CustomButtonProps> = ({
+  title,
+  onPress,
+  loading = false,
+  variant = 'primary',
+}) => {
+  const { colors } = useTheme();
+  const bgColor = variant === 'danger' ? colors.error : colors.primary;
+
+  return (
+    <TouchableOpacity
+      style={[styles.button, { backgroundColor: bgColor }]}
+      onPress={onPress}
+      disabled={loading}
+      activeOpacity={0.8}
+    >
+      {loading ? (
+        <ActivityIndicator color="#FFFFFF" />
+      ) : (
+        <Text style={styles.text}>{title}</Text>
+      )}
+    </TouchableOpacity>
+  );
+};
+
+const styles = StyleSheet.create({
+  button: {
+    height: 48,
+    borderRadius: 10,
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: 16,
+    marginVertical: 6,
+  },
+  text: {
+    color: '#FFFFFF',
+    fontSize: 16,
+    fontWeight: '700',
+  },
+});
