@@ -43,7 +43,7 @@ export const DashboardScreen: React.FC = () => {
   return (
     <ScrollView style={[styles.container, { backgroundColor: colors.background }]}>
       <Image
-        source={require('../../../assets/images/car-hero.png')}
+        source={require('../../assets/images/gasolina.png')}
         style={styles.heroImage}
         resizeMode="cover"
       />

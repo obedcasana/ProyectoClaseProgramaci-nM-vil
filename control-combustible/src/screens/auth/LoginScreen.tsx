@@ -25,27 +25,33 @@ export const LoginScreen: React.FC<Props> = ({ navigation }) => {
   const [errors, setErrors] = useState<{ email?: string; password?: string }>({});
 
   const handleLogin = async () => {
-    const nextErrors: { email?: string; password?: string } = {};
+  const nextErrors: { email?: string; password?: string } = {};
 
-    if (!validators.isRequired(email) || !validators.isValidEmail(email)) {
-      nextErrors.email = 'Ingresa un correo electrónico válido';
-    }
-    if (!validators.isRequired(password) || !validators.isValidPassword(password)) {
-      nextErrors.password = 'La contraseña debe tener al menos 6 caracteres';
-    }
+  if (!validators?.isRequired(email) || !validators?.isValidEmail(email)) {
+    nextErrors.email = 'Ingresa un correo electrónico válido';
+  }
+  if (!validators?.isRequired(password) || !validators?.isValidPassword(password)) {
+    nextErrors.password = 'La contraseña debe tener al menos 6 caracteres';
+  }
 
-    setErrors(nextErrors);
-    if (Object.keys(nextErrors).length > 0) return;
+  setErrors(nextErrors);
+  if (Object.keys(nextErrors).length > 0) return;
 
-    setLoading(true);
+  setLoading(true);
+  try {
     const { error } = await signIn(email.trim(), password);
-    setLoading(false);
-
     if (error) {
       Alert.alert('Error de inicio de sesión', error);
     }
-    // Si es exitoso, onAuthStateChange en AuthContext actualiza `user` y AppNavigator redirige solo
-  };
+  } catch (err) {
+    Alert.alert(
+      'Error inesperado',
+      err instanceof Error ? err.message : 'No se pudo conectar con el servicio de autenticación.'
+    );
+  } finally {
+    setLoading(false);
+  }
+};
 
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>

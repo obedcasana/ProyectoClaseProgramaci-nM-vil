@@ -56,8 +56,18 @@ export const RegisterScreen: React.FC<Props> = ({ navigation }) => {
 
     Alert.alert(
       'Registro exitoso',
-      'Tu cuenta ha sido creada. Revisa tu correo si tienes confirmación activada o inicia sesión.',
-      [{ text: 'Ir a Login', onPress: () => navigation.navigate('Login') }]
+      'Tu cuenta ha sido creada correctamente.',
+      [
+        {
+          text: 'Continuar',
+          onPress: () => {
+            // Si aún no hay sesión activa (p. ej., confirmación de correo pendiente), vamos a Login
+            if (navigation.getState()?.routeNames.includes('Login')) {
+              navigation.navigate('Login');
+            }
+          },
+        },
+      ]
     );
   };
 
