@@ -1,10 +1,10 @@
 import { ScrollView, StyleSheet, Text, View } from "react-native";
 import { BottomTabScreenProps } from "@react-navigation/bottom-tabs";
-import { MainTabsParamList } from "../navigation/types";
-import { colors, globalStyles, spacing, StatusTone } from "../theme/styles";
-import MetricCard from "../components/MetricCard";
-import StatusBadge from "../components/StatusBadge";
-import CustomButton from "../components/CustomButton";
+import { MainTabsParamList } from "../../navigation/types";
+import { colors, globalStyles, spacing, StatusTone } from "../../theme/styles";
+import MetricCard from "../../components/MetricCard";
+import StatusBadge from "../../components/StatusBadge";
+import CustomButton from "../../components/CustomButton";
 
 type Props = BottomTabScreenProps<MainTabsParamList, "Dashboard">;
 

@@ -2,7 +2,7 @@ import { Text, StyleSheet } from "react-native";
 import { createBottomTabNavigator } from "@react-navigation/bottom-tabs";
 import { MainTabsParamList } from "./types";
 import { colors } from "../theme/styles";
-import DashboardScreen from "../screens/DashboardScreen";
+import DashboardScreen from "../screens/main/DashboardScreen";
 import StationsStack from "./StationsStack";
 import MaintenanceScreen from "../screens/MaintenanceScreen";
 import { Ionicons } from "@expo/vector-icons";

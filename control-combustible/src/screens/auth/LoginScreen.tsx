@@ -9,16 +9,16 @@ import {
   View,
 } from "react-native";
 import { NativeStackScreenProps } from "@react-navigation/native-stack";
-import { RootStackParamList } from "../navigation/types";
-import { colors, globalStyles, radius, spacing } from "../theme/styles";
-import CustomInput from "../components/CustomInput";
-import CustomButton from "../components/CustomButton";
+import { RootStackParamList } from "../../navigation/types";
+import { colors, globalStyles, radius, spacing } from "../../theme/styles";
+import CustomInput from "../../components/CustomInput";
+import CustomButton from "../../components/CustomButton";
 import {
   validateEmail,
   validatePassword,
   validatePhone,
   validateText,
-} from "../utils/validators";
+} from "../../utils/validators";
 
 type Props = NativeStackScreenProps<RootStackParamList, "Login">;
 

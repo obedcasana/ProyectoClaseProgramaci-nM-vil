@@ -1,7 +1,7 @@
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
 import { RootStackParamList } from "./types";
 import { colors } from "../theme/styles";
-import LoginScreen from "../screens/LoginScreen";
+import LoginScreen from "../screens/auth/LoginScreen";
 import MainTabs from "./MainTabs";
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
