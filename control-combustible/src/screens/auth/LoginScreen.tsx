@@ -1,161 +1,113 @@
-import { useState } from "react";
-import {
-  Image,
-  KeyboardAvoidingView,
-  Platform,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from "react-native";
-import { NativeStackScreenProps } from "@react-navigation/native-stack";
-import { RootStackParamList } from "../../navigation/types";
-import { colors, globalStyles, radius, spacing } from "../../theme/styles";
-import CustomInput from "../../components/CustomInput";
-import CustomButton from "../../components/CustomButton";
-import {
-  validateEmail,
-  validatePassword,
-  validatePhone,
-  validateText,
-} from "../../utils/validators";
+import React, { useState } from 'react';
+import { View, Text, StyleSheet, TouchableOpacity, Alert } from 'react-native';
+import { NativeStackScreenProps } from '@react-navigation/native-stack';
+import { useAuth } from '../../contexts/AuthContext';
+import { useTheme } from '../../contexts/ThemeContext';
+import { CustomInput } from '../../components/CustomInput';
+import { CustomButton } from '../../components/CustomButton';
+import { validators } from '../../utils/validators';
 
-type Props = NativeStackScreenProps<RootStackParamList, "Login">;
+type AuthStackParamList = {
+  Login: undefined;
+  Register: undefined;
+  Main: undefined;
+};
 
-export default function LoginScreen({ navigation, route }: Props) {
-  const [driverName, setDriverName] = useState("");
-  const [email, setEmail] = useState(route.params?.prefilledEmail ?? "");
-  const [phone, setPhone] = useState("");
-  const [password, setPassword] = useState("");
-  const [formError, setFormError] = useState<string | undefined>(undefined);
+type Props = NativeStackScreenProps<AuthStackParamList, 'Login'>;
 
-  const handleLogin = () => {
-    const nameErr = validateText(driverName, 2, "El nombre del conductor");
-    const emailErr = validateEmail(email);
-    const phoneErr = validatePhone(phone);
-    const passErr = validatePassword(password);
+export const LoginScreen: React.FC<Props> = ({ navigation }) => {
+  const { signIn } = useAuth();
+  const { colors } = useTheme();
 
-    if (nameErr || emailErr || phoneErr || passErr) {
-      setFormError("Revisa los campos marcados antes de continuar.");
-      return;
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [errors, setErrors] = useState<{ email?: string; password?: string }>({});
+
+  const handleLogin = async () => {
+    const nextErrors: { email?: string; password?: string } = {};
+
+    if (!validators.isRequired(email) || !validators.isValidEmail(email)) {
+      nextErrors.email = 'Ingresa un correo electrónico válido';
+    }
+    if (!validators.isRequired(password) || !validators.isValidPassword(password)) {
+      nextErrors.password = 'La contraseña debe tener al menos 6 caracteres';
     }
 
-    setFormError(undefined);
-    navigation.replace("MainTabs", { screen: "Dashboard" });
+    setErrors(nextErrors);
+    if (Object.keys(nextErrors).length > 0) return;
+
+    setLoading(true);
+    const { error } = await signIn(email.trim(), password);
+    setLoading(false);
+
+    if (error) {
+      Alert.alert('Error de inicio de sesión', error);
+    }
+    // Si es exitoso, onAuthStateChange en AuthContext actualiza `user` y AppNavigator redirige solo
   };
 
   return (
-    <KeyboardAvoidingView
-      style={globalStyles.screenContainer}
-      behavior={Platform.OS === "ios" ? "padding" : undefined}
-    >
-      <ScrollView
-        contentContainerStyle={styles.scrollContent}
-        keyboardShouldPersistTaps="handled"
+    <View style={[styles.container, { backgroundColor: colors.background }]}>
+      <Text style={[styles.title, { color: colors.text }]}>Iniciar Sesión</Text>
+      <Text style={[styles.subtitle, { color: colors.textSecondary }]}>
+        Control y Rendimiento de Combustible
+      </Text>
+
+      <CustomInput
+        label="Correo electrónico"
+        placeholder="correo@ejemplo.com"
+        keyboardType="email-address"
+        autoCapitalize="none"
+        value={email}
+        onChangeText={setEmail}
+        error={errors.email}
+      />
+
+      <CustomInput
+        label="Contraseña"
+        placeholder="••••••••"
+        secureTextEntry
+        value={password}
+        onChangeText={setPassword}
+        error={errors.password}
+      />
+
+      <CustomButton title="Entrar" onPress={handleLogin} loading={loading} />
+
+      <TouchableOpacity
+        style={styles.linkContainer}
+        onPress={() => navigation.navigate('Register')}
       >
-        <View style={styles.heroBox}>
-          <Image
-            source={require("../assets/images/gasolina.png")}
-            style={styles.logo}
-            resizeMode="contain"
-          />
-          <Text style={styles.appTitle}>Control de Combustible</Text>
-          <Text style={styles.appSubtitle}>
-            Rendimiento por kilómetro, estaciones y diagnóstico atmosférico
-          </Text>
-        </View>
-
-        <View style={globalStyles.card}>
-          <Text style={globalStyles.sectionTitle}>Datos del Conductor</Text>
-
-          <CustomInput
-            label="Nombre del conductor"
-            value={driverName}
-            onChangeText={setDriverName}
-            placeholder="Ej. Obed Casaña"
-            required
-            externalError={formError && validateText(driverName, 2, "El nombre del conductor")}
-          />
-
-          <CustomInput
-            label="Correo electrónico"
-            type="email"
-            value={email}
-            onChangeText={setEmail}
-            placeholder="conductor@correo.com"
-            required
-            externalError={formError && validateEmail(email)}
-          />
-
-          <CustomInput
-            label="Teléfono de contacto"
-            type="phone"
-            value={phone}
-            onChangeText={setPhone}
-            placeholder="Ej. 99887766"
-            required
-            externalError={formError && validatePhone(phone)}
-          />
-
-          <CustomInput
-            label="Contraseña"
-            type="password"
-            value={password}
-            onChangeText={setPassword}
-            placeholder="Mínimo 6 caracteres"
-            required
-            externalError={formError && validatePassword(password)}
-          />
-
-          {formError ? <Text style={styles.summaryError}>{formError}</Text> : null}
-
-          <View style={styles.actions}>
-            <CustomButton
-              title="Ingresar al Panel"
-              onPressButton={handleLogin}
-              variant="primary"
-            />
-          </View>
-        </View>
-      </ScrollView>
-    </KeyboardAvoidingView>
+        <Text style={[styles.linkText, { color: colors.primary }]}>
+          ¿No tienes cuenta? Regístrate aquí
+        </Text>
+      </TouchableOpacity>
+    </View>
   );
-}
+};
 
 const styles = StyleSheet.create({
-  scrollContent: {
-    paddingBottom: spacing.xl,
+  container: {
+    flex: 1,
+    justifyContent: 'center',
+    padding: 20,
   },
-  heroBox: {
-    alignItems: "center",
-    marginBottom: spacing.lg,
+  title: {
+    fontSize: 26,
+    fontWeight: '800',
+    marginBottom: 6,
   },
-  logo: {
-    width: 96,
-    height: 96,
-    borderRadius: radius.lg,
-    marginBottom: spacing.sm,
+  subtitle: {
+    fontSize: 14,
+    marginBottom: 24,
   },
-  appTitle: {
-    fontSize: 22,
-    fontWeight: "700",
-    color: colors.textPrimary,
-    textAlign: "center",
+  linkContainer: {
+    marginTop: 18,
+    alignItems: 'center',
   },
-  appSubtitle: {
-    fontSize: 13,
-    color: colors.textSecondary,
-    textAlign: "center",
-    marginTop: 4,
-  },
-  summaryError: {
-    color: colors.error,
-    fontSize: 12,
-    marginTop: spacing.xs,
-    textAlign: "center",
-  },
-  actions: {
-    alignItems: "center",
-    marginTop: spacing.xs,
+  linkText: {
+    fontSize: 14,
+    fontWeight: '600',
   },
 });

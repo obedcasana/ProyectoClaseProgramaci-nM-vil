@@ -4,6 +4,7 @@ import * as Location from 'expo-location';
 import { Barometer } from 'expo-sensors';
 import { useTheme } from '../../contexts/ThemeContext';
 import { useLanguage } from '../../contexts/LanguageContext';
+import { useFuel } from '../../contexts/FuelContext';
 import { CustomInput } from '../../components/CustomInput';
 import { CustomButton } from '../../components/CustomButton';
 import { analyzeAtmosphericPressure, BarometricDiagnosis } from '../../utils/physicsEngine';
@@ -12,13 +13,15 @@ import { validators } from '../../utils/validators';
 export const RefuelFormScreen: React.FC = () => {
   const { colors } = useTheme();
   const { language, t } = useLanguage();
+  const { addEntry } = useFuel();
 
   const [odometer, setOdometer] = useState('');
   const [gallons, setGallons] = useState('');
   const [cost, setCost] = useState('');
   const [stationName, setStationName] = useState('');
   const [diagnosis, setDiagnosis] = useState<BarometricDiagnosis | null>(null);
-  const [errors, setErrors] = useState<{ [key: string]: string }>({});
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     let subscription: { remove: () => void } | null = null;
@@ -29,8 +32,8 @@ export const RefuelFormScreen: React.FC = () => {
           setDiagnosis(analyzeAtmosphericPressure(pressure));
         });
       } else {
-        // Fallback simulado para emuladores sin hardware barométrico
-        setDiagnosis(analyzeAtmosphericPressure(1013.2));
+        // Valor de referencia estándar a nivel del mar (~1013.25 hPa) si el dispositivo no tiene barómetro
+        setDiagnosis(analyzeAtmosphericPressure(1013.25));
       }
     });
 
@@ -40,7 +43,12 @@ export const RefuelFormScreen: React.FC = () => {
   const handleDetectStation = async () => {
     const { status } = await Location.requestForegroundPermissionsAsync();
     if (status !== 'granted') {
-      Alert.alert('Permiso denegado', 'Se requiere ubicación para detectar la gasolinera.');
+      Alert.alert(
+        language === 'es' ? 'Permiso denegado' : 'Permission denied',
+        language === 'es'
+          ? 'Se requiere ubicación para detectar la gasolinera.'
+          : 'Location permission is required to detect the gas station.'
+      );
       return;
     }
 
@@ -51,36 +59,75 @@ export const RefuelFormScreen: React.FC = () => {
     });
 
     const detected = place
-      ? `${place.name || place.street || 'Estación'} (${loc.coords.latitude.toFixed(4)}, ${loc.coords.longitude.toFixed(4)})`
+      ? `${place.name || place.street || (language === 'es' ? 'Estación' : 'Station')} (${loc.coords.latitude.toFixed(4)}, ${loc.coords.longitude.toFixed(4)})`
       : `${loc.coords.latitude.toFixed(4)}, ${loc.coords.longitude.toFixed(4)}`;
 
     setStationName(detected);
   };
 
-  const handleSaveRefuel = () => {
-    const newErrors: { [key: string]: string } = {};
-    if (!validators.isPositiveNumber(odometer)) newErrors.odometer = 'Ingresa un kilometraje válido';
-    if (!validators.isPositiveNumber(gallons)) newErrors.gallons = 'Ingresa una cantidad válida';
-    if (!validators.isPositiveNumber(cost)) newErrors.cost = 'Ingresa un monto válido';
-    if (!validators.isRequired(stationName)) newErrors.station = 'Detecta o ingresa la estación';
+  const handleSaveRefuel = async () => {
+    const newErrors: Record<string, string> = {};
+    if (!validators.isPositiveNumber(odometer)) {
+      newErrors.odometer =
+        language === 'es' ? 'Ingresa un kilometraje válido' : 'Enter a valid odometer';
+    }
+    if (!validators.isPositiveNumber(gallons)) {
+      newErrors.gallons =
+        language === 'es' ? 'Ingresa una cantidad válida' : 'Enter a valid fuel amount';
+    }
+    if (!validators.isPositiveNumber(cost)) {
+      newErrors.cost =
+        language === 'es' ? 'Ingresa un monto válido' : 'Enter a valid cost';
+    }
+    if (!validators.isRequired(stationName)) {
+      newErrors.station =
+        language === 'es'
+          ? 'Detecta o ingresa la estación'
+          : 'Detect or enter the gas station';
+    }
 
     setErrors(newErrors);
     if (Object.keys(newErrors).length > 0) return;
 
-    Alert.alert('Registro guardado', `Carga registrada en ${stationName}.`);
+    setSaving(true);
+    await addEntry({
+      station: stationName.trim(),
+      odometer: Number(odometer),
+      gallons: Number(gallons),
+      cost: Number(cost),
+      pressureHpa: diagnosis?.pressureHpa,
+    });
+    setSaving(false);
+
+    Alert.alert(
+      language === 'es' ? 'Registro guardado' : 'Refuel saved',
+      language === 'es'
+        ? `Carga registrada en ${stationName}.`
+        : `Refuel logged at ${stationName}.`
+    );
+
     setOdometer('');
     setGallons('');
     setCost('');
   };
 
   return (
-    <ScrollView style={[styles.container, { backgroundColor: colors.background }]}>
+    <ScrollView
+      style={[styles.container, { backgroundColor: colors.background }]}
+      keyboardShouldPersistTaps="handled"
+    >
       <Text style={[styles.header, { color: colors.text }]}>{t.registerRefuel}</Text>
 
       {diagnosis && (
-        <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.primary }]}>
+        <View
+          style={[
+            styles.card,
+            { backgroundColor: colors.card, borderColor: colors.primary },
+          ]}
+        >
           <Text style={[styles.cardTitle, { color: colors.primary }]}>
-            {t.atmosphericDiagnosis}: {language === 'es' ? diagnosis.titleEs : diagnosis.titleEn}
+            {t.atmosphericDiagnosis}:{' '}
+            {language === 'es' ? diagnosis.titleEs : diagnosis.titleEn}
           </Text>
           <Text style={[styles.cardBody, { color: colors.textSecondary }]}>
             {language === 'es' ? diagnosis.explanationEs : diagnosis.explanationEn}
@@ -89,7 +136,7 @@ export const RefuelFormScreen: React.FC = () => {
       )}
 
       <CustomInput
-        label="Kilometraje (km)"
+        label={language === 'es' ? 'Kilometraje (km)' : 'Odometer (km)'}
         placeholder={t.odometerPlaceholder}
         keyboardType="numeric"
         value={odometer}
@@ -98,7 +145,7 @@ export const RefuelFormScreen: React.FC = () => {
       />
 
       <CustomInput
-        label="Combustible (Galones)"
+        label={language === 'es' ? 'Combustible (Galones)' : 'Fuel (Gallons)'}
         placeholder={t.gallonsPlaceholder}
         keyboardType="numeric"
         value={gallons}
@@ -107,7 +154,7 @@ export const RefuelFormScreen: React.FC = () => {
       />
 
       <CustomInput
-        label="Costo Total"
+        label={language === 'es' ? 'Costo Total' : 'Total Cost'}
         placeholder={t.pricePlaceholder}
         keyboardType="numeric"
         value={cost}
@@ -116,15 +163,21 @@ export const RefuelFormScreen: React.FC = () => {
       />
 
       <CustomInput
-        label="Estación de Servicio"
-        placeholder="Ubicación de gasolinera"
+        label={language === 'es' ? 'Estación de Servicio' : 'Gas Station'}
+        placeholder={
+          language === 'es' ? 'Ubicación de gasolinera' : 'Gas station location'
+        }
         value={stationName}
         onChangeText={setStationName}
         error={errors.station}
       />
 
       <CustomButton title={t.detectStation} onPress={handleDetectStation} />
-      <CustomButton title="Guardar Registro" onPress={handleSaveRefuel} />
+      <CustomButton
+        title={language === 'es' ? 'Guardar Registro' : 'Save Refuel'}
+        onPress={handleSaveRefuel}
+        loading={saving}
+      />
     </ScrollView>
   );
 };

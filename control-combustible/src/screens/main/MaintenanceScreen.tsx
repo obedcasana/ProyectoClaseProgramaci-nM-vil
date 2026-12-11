@@ -1,173 +1,181 @@
-import { ScrollView, StyleSheet, Text, View } from "react-native";
-import { BottomTabScreenProps } from "@react-navigation/bottom-tabs";
-import { MainTabsParamList } from "../navigation/types";
-import { colors, globalStyles, spacing, StatusTone } from "../theme/styles";
-import MetricCard from "../components/MetricCard";
-import StatusBadge from "../components/StatusBadge";
-import CustomButton from "../components/CustomButton";
+import React, { useState } from 'react';
+import { View, Text, StyleSheet, ScrollView } from 'react-native';
+import { useTheme } from '../../contexts/ThemeContext';
+import { useLanguage } from '../../contexts/LanguageContext';
+import { CustomInput } from '../../components/CustomInput';
+import { CustomButton } from '../../components/CustomButton';
+import { validators } from '../../utils/validators';
 
-type Props = BottomTabScreenProps<MainTabsParamList, "Maintenance">;
-
-type MaintenanceItem = {
+interface MaintenanceItem {
   id: string;
-  component: string;
-  dueText: string;
-  tone: StatusTone;
-  badgeLabel: string;
-};
+  nameEs: string;
+  nameEn: string;
+  lastServiceKm: number;
+  intervalKm: number;
+}
 
-const MAINTENANCE_ITEMS: MaintenanceItem[] = [
-  {
-    id: "m-1",
-    component: "Cambio de aceite y filtro",
-    dueText: "Faltan 750 km (a los 49,000 km)",
-    tone: "warning",
-    badgeLabel: "Próximo",
-  },
-  {
-    id: "m-2",
-    component: "Filtro de aire del motor",
-    dueText: "Revisado hace 1,200 km",
-    tone: "good",
-    badgeLabel: "Óptimo",
-  },
-  {
-    id: "m-3",
-    component: "Calibración de presión de neumáticos",
-    dueText: "Excedido por 300 km",
-    tone: "danger",
-    badgeLabel: "Urgente",
-  },
+const INITIAL_SERVICES: MaintenanceItem[] = [
+  { id: 'oil', nameEs: 'Cambio de Aceite y Filtro', nameEn: 'Oil & Filter Change', lastServiceKm: 40000, intervalKm: 5000 },
+  { id: 'air-filter', nameEs: 'Filtro de Aire de Motor', nameEn: 'Engine Air Filter', lastServiceKm: 35000, intervalKm: 15000 },
+  { id: 'brakes', nameEs: 'Revisión de Frenos', nameEn: 'Brake Inspection', lastServiceKm: 32000, intervalKm: 20000 },
+  { id: 'tires', nameEs: 'Rotación y Alineación', nameEn: 'Tire Rotation & Alignment', lastServiceKm: 41000, intervalKm: 10000 },
 ];
 
-export default function MaintenanceScreen({ navigation }: Props) {
-  const pressureHpa = 1004;
-  const altitudeMeters = 85;
+export const MaintenanceScreen: React.FC = () => {
+  const { colors } = useTheme();
+  const { language } = useLanguage();
 
-  const pressureTone: StatusTone =
-    pressureHpa >= 1010 ? "good" : pressureHpa >= 1000 ? "warning" : "danger";
+  const [currentOdometer, setCurrentOdometer] = useState('44200');
+  const [services, setServices] = useState<MaintenanceItem[]>(INITIAL_SERVICES);
+  const [odometerError, setOdometerError] = useState('');
 
-  const diagnosticTitle =
-    pressureTone === "good"
-      ? "Condición atmosférica favorable"
-      : pressureTone === "warning"
-      ? "Variación leve en densidad del aire"
-      : "Baja presión atmosférica detectada";
+  const parsedOdometer = Number(currentOdometer) || 0;
 
-  const diagnosticExplanation =
-    pressureTone === "good"
-      ? "La presión actual permite una mezcla aire-combustible estable sin penalización perceptible en el consumo."
-      : pressureTone === "warning"
-      ? "Una caída moderada de presión reduce ligeramente el oxígeno disponible por volumen de aire, lo que puede explicar una baja de 3% a 5% en km/L."
-      : "A menor presión atmosférica disminuye la densidad del aire y el motor compensa la mezcla, reduciendo el rendimiento por kilómetro.";
+  const handleUpdateOdometer = () => {
+    if (!validators.isPositiveNumber(currentOdometer)) {
+      setOdometerError(
+        language === 'es' ? 'Ingresa un kilometraje válido' : 'Enter a valid mileage'
+      );
+      return;
+    }
+    setOdometerError('');
+  };
+
+  const handleMarkDone = (id: string) => {
+    if (!validators.isPositiveNumber(currentOdometer)) {
+      setOdometerError(
+        language === 'es' ? 'Primero ingresa un odómetro válido' : 'Enter a valid odometer first'
+      );
+      return;
+    }
+
+    setServices((prev) =>
+      prev.map((item) =>
+        item.id === id ? { ...item, lastServiceKm: parsedOdometer } : item
+      )
+    );
+  };
 
   return (
-    <ScrollView
-      style={globalStyles.screenContainer}
-      contentContainerStyle={styles.content}
-    >
-      <MetricCard
-        title="Sensor Barométrico del Dispositivo"
-        value={`${pressureHpa}`}//Se envía así para convertirlo en un string
-        unit="hPa"
-        tone={pressureTone}
-        badgeText={pressureTone === "good" ? "Estable" : "Impacto leve"}
-        description={`Altitud estimada: ${altitudeMeters} m s. n. m.`}
+    <ScrollView style={[styles.container, { backgroundColor: colors.background }]}>
+      <Text style={[styles.title, { color: colors.text }]}>
+        {language === 'es' ? 'Mantenimiento Preventivo' : 'Preventive Maintenance'}
+      </Text>
+
+      <CustomInput
+        label={language === 'es' ? 'Odómetro Actual (km)' : 'Current Odometer (km)'}
+        keyboardType="numeric"
+        value={currentOdometer}
+        onChangeText={setCurrentOdometer}
+        error={odometerError}
       />
 
-      <View
-        style={[
-          globalStyles.card,
-          styles.diagnosticCard,
-          {
-            borderColor:
-              pressureTone === "good"
-                ? colors.goodBorder
-                : pressureTone === "warning"
-                ? colors.warningBorder
-                : colors.dangerBorder,
-          },
-        ]}
-      >
-        <View style={globalStyles.rowBetween}>
-          <Text style={styles.diagnosticHeader}>Diagnóstico Contextual</Text>
-          <StatusBadge label="Barómetro" tone={pressureTone} />
-        </View>
-        <Text style={styles.diagnosticTitle}>{diagnosticTitle}</Text>
-        <Text style={styles.diagnosticBody}>{diagnosticExplanation}</Text>
-      </View>
+      <CustomButton
+        title={language === 'es' ? 'Actualizar Lectura' : 'Update Reading'}
+        onPress={handleUpdateOdometer}
+      />
 
-      <Text style={globalStyles.sectionTitle}>Monitoreo Preventivo</Text>
+      <View style={styles.list}>
+        {services.map((item) => {
+          const nextDueKm = item.lastServiceKm + item.intervalKm;
+          const remainingKm = nextDueKm - parsedOdometer;
 
-      {MAINTENANCE_ITEMS.map((item) => (
-        <View key={item.id} style={[globalStyles.card, styles.itemCard]}>
-          <View style={globalStyles.rowBetween}>
-            <Text style={styles.itemTitle}>{item.component}</Text>
-            <StatusBadge label={item.badgeLabel} tone={item.tone} />
-          </View>
-          <Text style={styles.itemDue}>{item.dueText}</Text>
-        </View>
-      ))}
+          let statusLabel = language === 'es' ? 'Al día' : 'Up to date';
+          let statusColor = colors.success;
 
-      <View style={styles.actionsBox}>
-        <CustomButton
-          title="Registrar Nueva Carga"
-          onPressButton={() =>
-            navigation.navigate("StationsTab", { screen: "RefuelForm" })
+          if (remainingKm <= 0) {
+            statusLabel = language === 'es' ? 'Vencido' : 'Overdue';
+            statusColor = colors.error;
+          } else if (remainingKm <= 1000) {
+            statusLabel = language === 'es' ? 'Próximo' : 'Due soon';
+            statusColor = colors.warning;
           }
-          variant="primary"
-        />
-        <CustomButton
-          title="Volver a Rendimiento"
-          onPressButton={() => navigation.navigate("Dashboard")}
-          variant="secondary"
-        />
+
+          return (
+            <View
+              key={item.id}
+              style={[
+                styles.card,
+                { backgroundColor: colors.card, borderColor: statusColor },
+              ]}
+            >
+              <View style={styles.cardHeader}>
+                <Text style={[styles.serviceName, { color: colors.text }]}>
+                  {language === 'es' ? item.nameEs : item.nameEn}
+                </Text>
+                <Text style={[styles.badge, { color: statusColor }]}>{statusLabel}</Text>
+              </View>
+
+              <Text style={[styles.metaText, { color: colors.textSecondary }]}>
+                {language === 'es'
+                  ? `Próximo servicio: ${nextDueKm.toLocaleString()} km`
+                  : `Next service: ${nextDueKm.toLocaleString()} km`}
+              </Text>
+
+              <Text style={[styles.remainingText, { color: statusColor }]}>
+                {remainingKm >= 0
+                  ? language === 'es'
+                    ? `Restan ${remainingKm.toLocaleString()} km`
+                    : `${remainingKm.toLocaleString()} km remaining`
+                  : language === 'es'
+                    ? `Excedido por ${Math.abs(remainingKm).toLocaleString()} km`
+                    : `Overdue by ${Math.abs(remainingKm).toLocaleString()} km`}
+              </Text>
+
+              <CustomButton
+                title={language === 'es' ? 'Marcar Realizado Hoy' : 'Mark Done Today'}
+                onPress={() => handleMarkDone(item.id)}
+              />
+            </View>
+          );
+        })}
       </View>
     </ScrollView>
   );
-}
+};
 
 const styles = StyleSheet.create({
-  content: {
-    paddingBottom: spacing.xl,
-  },
-  diagnosticCard: {
-    marginBottom: spacing.lg,
-  },
-  diagnosticHeader: {
-    fontSize: 13,
-    fontWeight: "600",
-    color: colors.textSecondary,
-  },
-  diagnosticTitle: {
-    fontSize: 16,
-    fontWeight: "700",
-    color: colors.textPrimary,
-    marginTop: spacing.sm,
-  },
-  diagnosticBody: {
-    fontSize: 13,
-    lineHeight: 19,
-    color: colors.textSecondary,
-    marginTop: spacing.xs,
-  },
-  itemCard: {
-    marginBottom: spacing.sm,
-  },
-  itemTitle: {
+  container: {
     flex: 1,
-    fontSize: 15,
-    fontWeight: "600",
-    color: colors.textPrimary,
-    marginRight: spacing.sm,
+    padding: 16,
   },
-  itemDue: {
-    fontSize: 12,
-    color: colors.textSecondary,
-    marginTop: spacing.xs,
+  title: {
+    fontSize: 22,
+    fontWeight: '800',
+    marginBottom: 14,
   },
-  actionsBox: {
-    alignItems: "center",
-    marginTop: spacing.md,
+  list: {
+    marginTop: 14,
+  },
+  card: {
+    padding: 14,
+    borderRadius: 12,
+    borderWidth: 1.5,
+    marginBottom: 14,
+  },
+  cardHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 6,
+  },
+  serviceName: {
+    fontSize: 16,
+    fontWeight: '700',
+    flex: 1,
+    marginRight: 8,
+  },
+  badge: {
+    fontSize: 13,
+    fontWeight: '800',
+  },
+  metaText: {
+    fontSize: 13,
+    marginBottom: 4,
+  },
+  remainingText: {
+    fontSize: 14,
+    fontWeight: '700',
+    marginBottom: 8,
   },
 });
