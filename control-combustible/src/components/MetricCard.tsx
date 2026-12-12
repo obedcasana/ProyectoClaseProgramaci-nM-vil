@@ -1,82 +1,119 @@
-import { StyleSheet, Text, View } from "react-native";
-import { colors, globalStyles, spacing, StatusTone } from "../theme/styles";
-import StatusBadge from "./StatusBadge";
+import React from 'react';
+import { View, Text, StyleSheet, ViewStyle } from 'react-native';
+import { useTheme } from '../contexts/ThemeContext';
+import { StatusBadge, BadgeSeverity } from './StatusBadge';
 
-type MetricCardProps = {
+export type MetricTone = 'good' | 'warning' | 'danger' | 'info';
+
+export interface MetricCardProps {
   title: string;
   value: string;
   unit: string;
-  tone: StatusTone;
-  badgeText: string;
+  tone?: MetricTone;
+  badgeText?: string;
   description?: string;
-};
+  style?: ViewStyle;
+}
 
-export default function MetricCard({
+export const MetricCard: React.FC<MetricCardProps> = ({
   title,
   value,
   unit,
-  tone,
+  tone = 'info',
   badgeText,
   description,
-}: MetricCardProps) {
-  const indicatorColor = {
-    good: colors.goodBorder,
-    warning: colors.warningBorder,
-    danger: colors.dangerBorder,
-  }[tone];
+  style,
+}) => {
+  const { colors } = useTheme();
+
+  const toneToSeverity: Record<MetricTone, BadgeSeverity> = {
+    good: 'ok',
+    warning: 'soon',
+    danger: 'overdue',
+    info: 'info',
+  };
+
+  const indicatorColorMap: Record<MetricTone, string> = {
+    good: colors.success,
+    warning: colors.warning,
+    danger: colors.error,
+    info: colors.primary,
+  };
+
+  const indicatorColor = indicatorColorMap[tone];
+  const severity = toneToSeverity[tone];
 
   return (
     <View
       style={[
-        globalStyles.card,
         styles.card,
-        { borderLeftWidth: 4, borderLeftColor: indicatorColor },
+        {
+          backgroundColor: colors.card,
+          borderColor: colors.border,
+          borderLeftWidth: 4,
+          borderLeftColor: indicatorColor,
+        },
+        style,
       ]}
     >
-      <View style={globalStyles.rowBetween}>
-        <Text style={styles.title}>{title}</Text>
-        <StatusBadge label={badgeText} tone={tone} />
+      <View style={styles.headerRow}>
+        <Text style={[styles.title, { color: colors.textSecondary }]} numberOfLines={1}>
+          {title}
+        </Text>
+        {badgeText ? <StatusBadge label={badgeText} severity={severity} /> : null}
       </View>
 
       <View style={styles.metricRow}>
-        <Text style={styles.value}>{value}</Text>
-        <Text style={styles.unit}>{unit}</Text>
+        <Text style={[styles.value, { color: colors.text }]}>{value}</Text>
+        <Text style={[styles.unit, { color: colors.primary }]}>{unit}</Text>
       </View>
 
-      {description ? <Text style={styles.description}>{description}</Text> : null} 
-      {/*Sólo se renderiza si existe*/}
+      {description ? (
+        <Text style={[styles.description, { color: colors.textSecondary }]}>
+          {description}
+        </Text>
+      ) : null}
     </View>
   );
-}
+};
+
+export default MetricCard;
 
 const styles = StyleSheet.create({
   card: {
-    marginBottom: spacing.md,
+    padding: 16,
+    borderRadius: 12,
+    borderWidth: 1,
+    marginBottom: 14,
+  },
+  headerRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    gap: 8,
   },
   title: {
-    color: colors.textSecondary,
     fontSize: 14,
-    fontWeight: "600",
+    fontWeight: '600',
+    flex: 1,
   },
   metricRow: {
-    flexDirection: "row",
-    alignItems: "baseline",
-    marginTop: spacing.sm,
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    marginTop: 8,
   },
   value: {
-    color: colors.textPrimary,
     fontSize: 28,
-    fontWeight: "700",
-    marginRight: spacing.xs,
+    fontWeight: '700',
+    marginRight: 6,
   },
   unit: {
-    color: colors.accent,
     fontSize: 14,
-    fontWeight: "600",
+    fontWeight: '600',
   },
   description: {
-    color: colors.textSecondary,
     fontSize: 12,
-    marginTop: spacing.xs,
+    lineHeight: 17,
+    marginTop: 6,
   },
 });

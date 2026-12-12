@@ -1,55 +1,69 @@
-import { StyleSheet, Text, View } from "react-native";
-import { colors, radius, spacing, StatusTone } from "../theme/styles";
+import React from 'react';
+import { View, Text, StyleSheet, ViewStyle } from 'react-native';
+import { useTheme } from '../contexts/ThemeContext';
 
-type StatusBadgeProps = {
+export type BadgeSeverity = 'ok' | 'soon' | 'overdue' | 'info';
+
+interface StatusBadgeProps {
   label: string;
-  tone: StatusTone; //StatusTone viene importado de styles.ts donde definimos su tipado de good, warning y danger.
-};
+  severity?: BadgeSeverity;
+  style?: ViewStyle;
+}
 
-export default function StatusBadge({ label, tone }: StatusBadgeProps) {
-  const tonePalette = {
-    good: {
-      bg: colors.goodBg,
-      border: colors.goodBorder,
-      text: colors.goodText,
-    },
-    warning: {
-      bg: colors.warningBg,
-      border: colors.warningBorder,
-      text: colors.warningText,
-    },
-    danger: {
-      bg: colors.dangerBg,
-      border: colors.dangerBorder,
-      text: colors.dangerText,
-    },
-  }[tone];
+export const StatusBadge: React.FC<StatusBadgeProps> = ({
+  label,
+  severity = 'info',
+  style,
+}) => {
+  const { colors } = useTheme();
+
+  const severityColorMap: Record<BadgeSeverity, string> = {
+    ok: colors.success,
+    soon: colors.warning,
+    overdue: colors.error,
+    info: colors.primary,
+  };
+
+  const accentColor = severityColorMap[severity];
 
   return (
     <View
       style={[
         styles.badge,
         {
-          backgroundColor: tonePalette.bg,
-          borderColor: tonePalette.border,
+          backgroundColor: `${accentColor}22`,
+          borderColor: accentColor,
         },
+        style,
       ]}
     >
-      <Text style={[styles.label, { color: tonePalette.text }]}>{label}</Text>
+      <View style={[styles.dot, { backgroundColor: accentColor }]} />
+      <Text style={[styles.text, { color: accentColor }]} numberOfLines={1}>
+        {label}
+      </Text>
     </View>
   );
-}
+};
 
 const styles = StyleSheet.create({
   badge: {
-    alignSelf: "flex-start",
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'flex-start',
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 999,
     borderWidth: 1,
-    borderRadius: radius.pill,
-    paddingHorizontal: spacing.sm,
-    paddingVertical: 3,
   },
-  label: {
+  dot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    marginRight: 6,
+  },
+  text: {
     fontSize: 12,
-    fontWeight: "600",
+    fontWeight: '700',
+    letterSpacing: 0.2,
   },
 });

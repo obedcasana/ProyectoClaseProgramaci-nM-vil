@@ -14,6 +14,7 @@ import { DashboardScreen } from '../screens/main/DashboardScreen';
 import { RefuelFormScreen } from '../screens/main/RefuelFormScreen';
 import { MaintenanceScreen } from '../screens/main/MaintenanceScreen';
 import { SettingsScreen } from '../screens/main/SettingsScreen';
+import { Ionicons } from '@expo/vector-icons';
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
 const Tab = createBottomTabNavigator<MainTabParamList>();
@@ -32,10 +33,19 @@ function MainTabs() {
         tabBarInactiveTintColor: colors.textSecondary,
       }}
     >
-      <Tab.Screen name="Dashboard" component={DashboardScreen} options={{ title: t.dashboardTitle }} />
-      <Tab.Screen name="Refuel" component={RefuelFormScreen} options={{ title: t.refuelTab }} />
-      <Tab.Screen name="Maintenance" component={MaintenanceScreen} options={{ title: t.maintenanceTab }} />
-      <Tab.Screen name="Settings" component={SettingsScreen} options={{ title: t.settingsTab }} />
+      <Tab.Screen name="Dashboard" component={DashboardScreen} 
+      options={{ title: t.dashboardTitle, tabBarIcon: ({ color, size }) => (
+            <Ionicons name="stats-chart-outline" color={color} size={size} />
+          ),}} />
+      <Tab.Screen name="Refuel" component={RefuelFormScreen} 
+      options={{ title: t.refuelTab,  tabBarIcon: ({ color, size }) => (
+            <Ionicons name="flame-outline" color={color} size={size} />),}} />
+      <Tab.Screen name="Maintenance" component={MaintenanceScreen} 
+      options={{ title: t.maintenanceTab, tabBarIcon: ({ color, size }) => (
+            <Ionicons name="hammer-outline" color={color} size={size} />) }} />
+      <Tab.Screen name="Settings" component={SettingsScreen} 
+      options={{ title: t.settingsTab, tabBarIcon: ({ color, size }) => (
+            <Ionicons name="settings-outline" color={color} size={size} />) }} />
     </Tab.Navigator>
   );
 }

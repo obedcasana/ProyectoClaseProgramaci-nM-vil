@@ -1,8 +1,9 @@
 import React from 'react';
-import { View, Text, StyleSheet, ScrollView, Image } from 'react-native';
+import { Text, StyleSheet, ScrollView, Image, View } from 'react-native';
 import { useTheme } from '../../contexts/ThemeContext';
 import { useLanguage } from '../../contexts/LanguageContext';
 import { useFuel } from '../../contexts/FuelContext';
+import { MetricCard, MetricTone } from '../../components/MetricCard';
 
 export const DashboardScreen: React.FC = () => {
   const { colors } = useTheme();
@@ -40,8 +41,27 @@ export const DashboardScreen: React.FC = () => {
     {}
   );
 
+  const avgTone: MetricTone =
+    avgEfficiency <= 0 ? 'info' : avgEfficiency >= 35 ? 'good' : 'warning';
+
+  const avgBadgeText =
+    avgEfficiency <= 0
+      ? language === 'es'
+        ? 'Sin datos'
+        : 'No data'
+      : avgEfficiency >= 35
+        ? language === 'es'
+          ? 'Óptimo'
+          : 'Optimal'
+        : language === 'es'
+          ? 'Revisar'
+          : 'Check';
+
   return (
-    <ScrollView style={[styles.container, { backgroundColor: colors.background }]}>
+    <ScrollView
+      style={[styles.container, { backgroundColor: colors.background }]}
+      contentContainerStyle={styles.content}
+    >
       <Image
         source={require('../../assets/images/gasolina.png')}
         style={styles.heroImage}
@@ -50,29 +70,18 @@ export const DashboardScreen: React.FC = () => {
 
       <Text style={[styles.title, { color: colors.text }]}>{t.dashboardTitle}</Text>
 
-      <View
-        style={[
-          styles.kpiCard,
-          { backgroundColor: colors.card, borderColor: colors.border },
-        ]}
-      >
-        <Text style={[styles.kpiLabel, { color: colors.textSecondary }]}>
-          {language === 'es' ? 'Rendimiento Promedio' : 'Average Fuel Economy'}
-        </Text>
-        <Text
-          style={[
-            styles.kpiValue,
-            { color: avgEfficiency >= 35 ? colors.success : colors.warning },
-          ]}
-        >
-          {avgEfficiency.toFixed(2)} km/gal
-        </Text>
-        <Text style={[styles.kpiSub, { color: colors.textSecondary }]}>
-          {language === 'es'
+      <MetricCard
+        title={language === 'es' ? 'Rendimiento Promedio' : 'Average Fuel Economy'}
+        value={avgEfficiency.toFixed(2)}
+        unit="km/gal"
+        tone={avgTone}
+        badgeText={avgBadgeText}
+        description={
+          language === 'es'
             ? `Costo promedio por km: ${avgCostPerKm.toFixed(2)}`
-            : `Average cost per km: ${avgCostPerKm.toFixed(2)}`}
-        </Text>
-      </View>
+            : `Average cost per km: ${avgCostPerKm.toFixed(2)}`
+        }
+      />
 
       <Text style={[styles.sectionTitle, { color: colors.text }]}>
         {language === 'es' ? 'Rendimiento por Gasolinera' : 'Efficiency by Gas Station'}
@@ -85,23 +94,31 @@ export const DashboardScreen: React.FC = () => {
             : 'Log at least two refuels to calculate segment fuel economy.'}
         </Text>
       ) : (
-        Object.entries(stationStats).map(([station, stat]) => {
-          const avgStation = stat.totalKmGal / stat.count;
-          return (
-            <View
-              key={station}
-              style={[
-                styles.stationCard,
-                { backgroundColor: colors.card, borderColor: colors.border },
-              ]}
-            >
-              <Text style={[styles.stationName, { color: colors.text }]}>{station}</Text>
-              <Text style={[styles.stationMetric, { color: colors.primary }]}>
-                {avgStation.toFixed(2)} km/gal
-              </Text>
-            </View>
-          );
-        })
+        <View>
+          {Object.entries(stationStats).map(([station, stat]) => {
+            const avgStation = stat.totalKmGal / stat.count;
+            const stationTone: MetricTone = avgStation >= 35 ? 'good' : 'warning';
+
+            return (
+              <MetricCard
+                key={station}
+                title={station}
+                value={avgStation.toFixed(2)}
+                unit="km/gal"
+                tone={stationTone}
+                badgeText={`${stat.count} ${
+                  stat.count === 1
+                    ? language === 'es'
+                      ? 'tramo'
+                      : 'leg'
+                    : language === 'es'
+                      ? 'tramos'
+                      : 'legs'
+                }`}
+              />
+            );
+          })}
+        </View>
       )}
     </ScrollView>
   );
@@ -110,7 +127,10 @@ export const DashboardScreen: React.FC = () => {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
+  },
+  content: {
     padding: 16,
+    paddingBottom: 28,
   },
   heroImage: {
     width: '100%',
@@ -123,50 +143,14 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     marginBottom: 12,
   },
-  kpiCard: {
-    padding: 16,
-    borderRadius: 12,
-    borderWidth: 1,
-    marginBottom: 18,
-  },
-  kpiLabel: {
-    fontSize: 13,
-  },
-  kpiValue: {
-    fontSize: 28,
-    fontWeight: '800',
-    marginTop: 4,
-  },
-  kpiSub: {
-    fontSize: 13,
-    marginTop: 6,
-  },
   sectionTitle: {
     fontSize: 17,
     fontWeight: '700',
+    marginTop: 4,
     marginBottom: 10,
   },
   emptyText: {
     fontSize: 13,
     lineHeight: 19,
-  },
-  stationCard: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    padding: 14,
-    borderRadius: 12,
-    borderWidth: 1,
-    marginBottom: 10,
-  },
-  stationName: {
-    fontSize: 14,
-    fontWeight: '600',
-    flex: 1,
-    marginRight: 10,
-  },
-  stationMetric: {
-    fontSize: 15,
-    fontWeight: '700',
   },
 });

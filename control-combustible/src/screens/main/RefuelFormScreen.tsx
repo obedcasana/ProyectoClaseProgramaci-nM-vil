@@ -109,6 +109,7 @@ export const RefuelFormScreen: React.FC = () => {
     setOdometer('');
     setGallons('');
     setCost('');
+    setStationName('');
   };
 
   return (

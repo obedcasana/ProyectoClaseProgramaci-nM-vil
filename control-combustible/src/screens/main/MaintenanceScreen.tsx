@@ -1,9 +1,11 @@
-import React, { useState } from 'react';
-import { View, Text, StyleSheet, ScrollView } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import { View, Text, StyleSheet, ScrollView, Alert } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useTheme } from '../../contexts/ThemeContext';
 import { useLanguage } from '../../contexts/LanguageContext';
 import { CustomInput } from '../../components/CustomInput';
 import { CustomButton } from '../../components/CustomButton';
+import { StatusBadge, BadgeSeverity } from '../../components/StatusBadge';
 import { validators } from '../../utils/validators';
 
 interface MaintenanceItem {
@@ -13,6 +15,9 @@ interface MaintenanceItem {
   lastServiceKm: number;
   intervalKm: number;
 }
+
+const ODOMETER_STORAGE_KEY = '@fuel_app:current_odometer';
+const SERVICES_STORAGE_KEY = '@fuel_app:maintenance_services';
 
 const INITIAL_SERVICES: MaintenanceItem[] = [
   { id: 'oil', nameEs: 'Cambio de Aceite y Filtro', nameEn: 'Oil & Filter Change', lastServiceKm: 40000, intervalKm: 5000 },
@@ -29,19 +34,81 @@ export const MaintenanceScreen: React.FC = () => {
   const [services, setServices] = useState<MaintenanceItem[]>(INITIAL_SERVICES);
   const [odometerError, setOdometerError] = useState('');
 
-  const parsedOdometer = Number(currentOdometer) || 0;
+  const isValidOdometer = validators.isPositiveNumber(currentOdometer);
+  const parsedOdometer = isValidOdometer ? Number(currentOdometer) : 0;
 
-  const handleUpdateOdometer = () => {
+  useEffect(() => {
+    let isMounted = true;
+
+    const loadSavedMaintenanceData = async () => {
+      try {
+        const [savedOdometer, savedServicesJson] = await Promise.all([
+          AsyncStorage.getItem(ODOMETER_STORAGE_KEY),
+          AsyncStorage.getItem(SERVICES_STORAGE_KEY),
+        ]);
+
+        if (!isMounted) return;
+
+        if (savedOdometer && validators.isPositiveNumber(savedOdometer)) {
+          setCurrentOdometer(savedOdometer);
+        }
+
+        if (savedServicesJson) {
+          const parsedServices = JSON.parse(savedServicesJson);
+          if (Array.isArray(parsedServices) && parsedServices.length > 0) {
+            setServices(parsedServices);
+          }
+        }
+      } catch {
+        // Si falla la lectura inicial, conservamos los valores por defecto
+      }
+    };
+
+    loadSavedMaintenanceData();
+
+    return () => {
+      isMounted = false;
+    };
+  }, []);
+
+  const persistOdometer = async (value: string) => {
+    const normalized = String(Number(value));
+    await AsyncStorage.setItem(ODOMETER_STORAGE_KEY, normalized);
+    setCurrentOdometer(normalized);
+  };
+
+  const persistServices = async (nextServices: MaintenanceItem[]) => {
+    await AsyncStorage.setItem(SERVICES_STORAGE_KEY, JSON.stringify(nextServices));
+    setServices(nextServices);
+  };
+
+  const handleUpdateOdometer = async () => {
     if (!validators.isPositiveNumber(currentOdometer)) {
       setOdometerError(
         language === 'es' ? 'Ingresa un kilometraje válido' : 'Enter a valid mileage'
       );
       return;
     }
+
     setOdometerError('');
+    try {
+      await persistOdometer(currentOdometer);
+      Alert.alert(
+        language === 'es' ? 'Lectura guardada' : 'Odometer saved',
+        language === 'es'
+          ? `Odómetro actualizado a ${Number(currentOdometer).toLocaleString()} km.`
+          : `Odometer updated to ${Number(currentOdometer).toLocaleString()} km.`
+      );
+    } catch {
+      setOdometerError(
+        language === 'es'
+          ? 'No se pudo guardar el odómetro en el dispositivo'
+          : 'Could not save odometer on device'
+      );
+    }
   };
 
-  const handleMarkDone = (id: string) => {
+  const handleMarkDone = async (id: string) => {
     if (!validators.isPositiveNumber(currentOdometer)) {
       setOdometerError(
         language === 'es' ? 'Primero ingresa un odómetro válido' : 'Enter a valid odometer first'
@@ -49,15 +116,33 @@ export const MaintenanceScreen: React.FC = () => {
       return;
     }
 
-    setServices((prev) =>
-      prev.map((item) =>
-        item.id === id ? { ...item, lastServiceKm: parsedOdometer } : item
-      )
+    setOdometerError('');
+    const kmValue = Number(currentOdometer);
+    const updatedServices = services.map((item) =>
+      item.id === id ? { ...item, lastServiceKm: kmValue } : item
     );
+
+    try {
+      await Promise.all([
+        persistOdometer(currentOdometer),
+        persistServices(updatedServices),
+      ]);
+    } catch {
+      Alert.alert(
+        language === 'es' ? 'Error al guardar' : 'Save error',
+        language === 'es'
+          ? 'No se pudo guardar el cambio de mantenimiento.'
+          : 'Could not save maintenance update.'
+      );
+    }
   };
 
   return (
-    <ScrollView style={[styles.container, { backgroundColor: colors.background }]}>
+    <ScrollView
+      style={[styles.container, { backgroundColor: colors.background }]}
+      contentContainerStyle={styles.content}
+      keyboardShouldPersistTaps="handled"
+    >
       <Text style={[styles.title, { color: colors.text }]}>
         {language === 'es' ? 'Mantenimiento Preventivo' : 'Preventive Maintenance'}
       </Text>
@@ -66,7 +151,10 @@ export const MaintenanceScreen: React.FC = () => {
         label={language === 'es' ? 'Odómetro Actual (km)' : 'Current Odometer (km)'}
         keyboardType="numeric"
         value={currentOdometer}
-        onChangeText={setCurrentOdometer}
+        onChangeText={(text) => {
+          setCurrentOdometer(text);
+          if (odometerError) setOdometerError('');
+        }}
         error={odometerError}
       />
 
@@ -82,13 +170,16 @@ export const MaintenanceScreen: React.FC = () => {
 
           let statusLabel = language === 'es' ? 'Al día' : 'Up to date';
           let statusColor = colors.success;
+          let severity: BadgeSeverity = 'ok';
 
           if (remainingKm <= 0) {
             statusLabel = language === 'es' ? 'Vencido' : 'Overdue';
             statusColor = colors.error;
+            severity = 'overdue';
           } else if (remainingKm <= 1000) {
             statusLabel = language === 'es' ? 'Próximo' : 'Due soon';
             statusColor = colors.warning;
+            severity = 'soon';
           }
 
           return (
@@ -103,7 +194,7 @@ export const MaintenanceScreen: React.FC = () => {
                 <Text style={[styles.serviceName, { color: colors.text }]}>
                   {language === 'es' ? item.nameEs : item.nameEn}
                 </Text>
-                <Text style={[styles.badge, { color: statusColor }]}>{statusLabel}</Text>
+                <StatusBadge label={statusLabel} severity={severity} />
               </View>
 
               <Text style={[styles.metaText, { color: colors.textSecondary }]}>
@@ -137,7 +228,10 @@ export const MaintenanceScreen: React.FC = () => {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
+  },
+  content: {
     padding: 16,
+    paddingBottom: 28,
   },
   title: {
     fontSize: 22,
@@ -164,10 +258,6 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     flex: 1,
     marginRight: 8,
-  },
-  badge: {
-    fontSize: 13,
-    fontWeight: '800',
   },
   metaText: {
     fontSize: 13,
