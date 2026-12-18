@@ -62,11 +62,18 @@ export const DashboardScreen: React.FC = () => {
       style={[styles.container, { backgroundColor: colors.background }]}
       contentContainerStyle={styles.content}
     >
-      <Image
-        source={require('../../assets/images/gasolina.png')}
-        style={styles.heroImage}
-        resizeMode="cover"
-      />
+      <View
+        style={[
+          styles.heroCard,
+          { backgroundColor: '#FFFFFF', borderColor: colors.border ?? colors.card },
+        ]}
+      >
+        <Image
+          source={require('../../assets/images/gasolina.png')}
+          style={styles.heroImage}
+          resizeMode="contain"
+        />
+      </View>
 
       <Text style={[styles.title, { color: colors.text }]}>{t.dashboardTitle}</Text>
 
@@ -132,11 +139,20 @@ const styles = StyleSheet.create({
     padding: 16,
     paddingBottom: 28,
   },
+  heroCard: {
+    width: '100%',
+    height: 176,
+    borderRadius: 14,
+    borderWidth: 1,
+    padding: 12,
+    marginBottom: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'hidden',
+  },
   heroImage: {
     width: '100%',
-    height: 160,
-    borderRadius: 14,
-    marginBottom: 14,
+    height: '100%',
   },
   title: {
     fontSize: 22,

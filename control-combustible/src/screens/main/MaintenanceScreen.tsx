@@ -1,85 +1,140 @@
-import React, { useEffect, useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, Alert } from 'react-native';
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import React, { useCallback, useEffect, useState } from 'react';
+import { View, Text, StyleSheet, ScrollView, Alert, ActivityIndicator } from 'react-native';
+import { supabase } from '../../config/supabase';
+import { useAuth } from '../../contexts/AuthContext';
 import { useTheme } from '../../contexts/ThemeContext';
 import { useLanguage } from '../../contexts/LanguageContext';
 import { CustomInput } from '../../components/CustomInput';
 import { CustomButton } from '../../components/CustomButton';
 import { StatusBadge, BadgeSeverity } from '../../components/StatusBadge';
 import { validators } from '../../utils/validators';
+import { useFocusEffect } from '@react-navigation/native';
 
 interface MaintenanceItem {
   id: string;
+  serviceKey: string;
   nameEs: string;
   nameEn: string;
   lastServiceKm: number;
   intervalKm: number;
 }
 
-const ODOMETER_STORAGE_KEY = '@fuel_app:current_odometer';
-const SERVICES_STORAGE_KEY = '@fuel_app:maintenance_services';
+interface MaintenanceItemRow {
+  id: string;
+  service_key: string;
+  name_es: string;
+  name_en: string;
+  last_service_km: number | string;
+  interval_km: number | string;
+}
 
-const INITIAL_SERVICES: MaintenanceItem[] = [
-  { id: 'oil', nameEs: 'Cambio de Aceite y Filtro', nameEn: 'Oil & Filter Change', lastServiceKm: 40000, intervalKm: 5000 },
-  { id: 'air-filter', nameEs: 'Filtro de Aire de Motor', nameEn: 'Engine Air Filter', lastServiceKm: 35000, intervalKm: 15000 },
-  { id: 'brakes', nameEs: 'Revisión de Frenos', nameEn: 'Brake Inspection', lastServiceKm: 32000, intervalKm: 20000 },
-  { id: 'tires', nameEs: 'Rotación y Alineación', nameEn: 'Tire Rotation & Alignment', lastServiceKm: 41000, intervalKm: 10000 },
+const DEFAULT_SERVICES: Omit<MaintenanceItem, 'id'>[] = [
+  { serviceKey: 'oil', nameEs: 'Cambio de Aceite y Filtro', nameEn: 'Oil & Filter Change', lastServiceKm: 40000, intervalKm: 5000 },
+  { serviceKey: 'air-filter', nameEs: 'Filtro de Aire de Motor', nameEn: 'Engine Air Filter', lastServiceKm: 35000, intervalKm: 15000 },
+  { serviceKey: 'brakes', nameEs: 'Revisión de Frenos', nameEn: 'Brake Inspection', lastServiceKm: 32000, intervalKm: 20000 },
+  { serviceKey: 'tires', nameEs: 'Rotación y Alineación', nameEn: 'Tire Rotation & Alignment', lastServiceKm: 41000, intervalKm: 10000 },
 ];
 
+const mapRowToItem = (row: MaintenanceItemRow): MaintenanceItem => ({
+  id: row.id,
+  serviceKey: row.service_key,
+  nameEs: row.name_es,
+  nameEn: row.name_en,
+  lastServiceKm: Number(row.last_service_km),
+  intervalKm: Number(row.interval_km),
+});
+
 export const MaintenanceScreen: React.FC = () => {
+  const { user } = useAuth();
   const { colors } = useTheme();
   const { language } = useLanguage();
 
-  const [currentOdometer, setCurrentOdometer] = useState('44200');
-  const [services, setServices] = useState<MaintenanceItem[]>(INITIAL_SERVICES);
+  const [currentOdometer, setCurrentOdometer] = useState('0');
+  const [services, setServices] = useState<MaintenanceItem[]>([]);
   const [odometerError, setOdometerError] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
 
   const isValidOdometer = validators.isPositiveNumber(currentOdometer);
   const parsedOdometer = isValidOdometer ? Number(currentOdometer) : 0;
 
-  useEffect(() => {
-    let isMounted = true;
+  const loadMaintenanceData = useCallback(async () => {
+    if (!user) {
+      setServices([]);
+      setLoading(false);
+      return;
+    }
 
-    const loadSavedMaintenanceData = async () => {
-      try {
-        const [savedOdometer, savedServicesJson] = await Promise.all([
-          AsyncStorage.getItem(ODOMETER_STORAGE_KEY),
-          AsyncStorage.getItem(SERVICES_STORAGE_KEY),
-        ]);
+    setLoading(true);
+    try {
+      const [profileRes, itemsRes] = await Promise.all([
+        supabase
+          .from('vehicle_profiles')
+          .select('current_odometer')
+          .eq('user_id', user.id)
+          .maybeSingle(),
+        supabase
+          .from('maintenance_items')
+          .select('id, service_key, name_es, name_en, last_service_km, interval_km')
+          .eq('user_id', user.id)
+          .order('service_key', { ascending: true }),
+      ]);
 
-        if (!isMounted) return;
+      if (profileRes.error) throw profileRes.error;
+      if (itemsRes.error) throw itemsRes.error;
 
-        if (savedOdometer && validators.isPositiveNumber(savedOdometer)) {
-          setCurrentOdometer(savedOdometer);
-        }
-
-        if (savedServicesJson) {
-          const parsedServices = JSON.parse(savedServicesJson);
-          if (Array.isArray(parsedServices) && parsedServices.length > 0) {
-            setServices(parsedServices);
-          }
-        }
-      } catch {
-        // Si falla la lectura inicial, conservamos los valores por defecto
+      if (profileRes.data) {
+        setCurrentOdometer(String(Number(profileRes.data.current_odometer)));
       }
-    };
 
-    loadSavedMaintenanceData();
+      if (itemsRes.data && itemsRes.data.length > 0) {
+        setServices((itemsRes.data as MaintenanceItemRow[]).map(mapRowToItem));
+      } else {
+        // Sembramos los 4 servicios base para este usuario la primera vez
+        const seedRows = DEFAULT_SERVICES.map((item) => ({
+          user_id: user.id,
+          service_key: item.serviceKey,
+          name_es: item.nameEs,
+          name_en: item.nameEn,
+          last_service_km: item.lastServiceKm,
+          interval_km: item.intervalKm,
+        }));
 
-    return () => {
-      isMounted = false;
-    };
-  }, []);
+        const { data: inserted, error: seedError } = await supabase
+          .from('maintenance_items')
+          .upsert(seedRows, { onConflict: 'user_id,service_key' })
+          .select('id, service_key, name_es, name_en, last_service_km, interval_km');
 
-  const persistOdometer = async (value: string) => {
-    const normalized = String(Number(value));
-    await AsyncStorage.setItem(ODOMETER_STORAGE_KEY, normalized);
-    setCurrentOdometer(normalized);
-  };
+        if (seedError) throw seedError;
+        setServices(((inserted ?? []) as MaintenanceItemRow[]).map(mapRowToItem));
+      }
+    } catch (error) {
+      console.error('Error cargando mantenimiento desde Supabase:', error);
+    } finally {
+      setLoading(false);
+    }
+  }, [user]);
+  
+  useFocusEffect(
+  useCallback(() => {
+      loadMaintenanceData();
+    }, [loadMaintenanceData])
+  );
 
-  const persistServices = async (nextServices: MaintenanceItem[]) => {
-    await AsyncStorage.setItem(SERVICES_STORAGE_KEY, JSON.stringify(nextServices));
-    setServices(nextServices);
+  const upsertOdometer = async (kmValue: number) => {
+    if (!user) throw new Error('Usuario no autenticado.');
+
+    const { error } = await supabase.from('vehicle_profiles').upsert(
+      {
+        user_id: user.id,
+        current_odometer: kmValue,
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: 'user_id' }
+    );
+
+    if (error) throw error;
+    setCurrentOdometer(String(kmValue));
   };
 
   const handleUpdateOdometer = async () => {
@@ -91,24 +146,29 @@ export const MaintenanceScreen: React.FC = () => {
     }
 
     setOdometerError('');
+    setSaving(true);
     try {
-      await persistOdometer(currentOdometer);
+      const kmValue = Number(currentOdometer);
+      await upsertOdometer(kmValue);
       Alert.alert(
         language === 'es' ? 'Lectura guardada' : 'Odometer saved',
         language === 'es'
-          ? `Odómetro actualizado a ${Number(currentOdometer).toLocaleString()} km.`
-          : `Odometer updated to ${Number(currentOdometer).toLocaleString()} km.`
+          ? `Odómetro actualizado en Supabase a ${kmValue.toLocaleString()} km.`
+          : `Odometer updated in Supabase to ${kmValue.toLocaleString()} km.`
       );
-    } catch {
+    } catch (error: any) {
       setOdometerError(
-        language === 'es'
-          ? 'No se pudo guardar el odómetro en el dispositivo'
-          : 'Could not save odometer on device'
+        error?.message ??
+          (language === 'es'
+            ? 'No se pudo guardar el odómetro en Supabase'
+            : 'Could not save odometer in Supabase')
       );
+    } finally {
+      setSaving(false);
     }
   };
 
-  const handleMarkDone = async (id: string) => {
+  const handleMarkDone = async (item: MaintenanceItem) => {
     if (!validators.isPositiveNumber(currentOdometer)) {
       setOdometerError(
         language === 'es' ? 'Primero ingresa un odómetro válido' : 'Enter a valid odometer first'
@@ -116,24 +176,42 @@ export const MaintenanceScreen: React.FC = () => {
       return;
     }
 
+    if (!user) return;
+
     setOdometerError('');
+    setSaving(true);
     const kmValue = Number(currentOdometer);
-    const updatedServices = services.map((item) =>
-      item.id === id ? { ...item, lastServiceKm: kmValue } : item
-    );
 
     try {
-      await Promise.all([
-        persistOdometer(currentOdometer),
-        persistServices(updatedServices),
+      const [_, updateRes] = await Promise.all([
+        upsertOdometer(kmValue),
+        supabase
+          .from('maintenance_items')
+          .update({
+            last_service_km: kmValue,
+            updated_at: new Date().toISOString(),
+          })
+          .eq('id', item.id)
+          .eq('user_id', user.id),
       ]);
-    } catch {
+
+      if (updateRes.error) throw updateRes.error;
+
+      setServices((prev) =>
+        prev.map((s) =>
+          s.id === item.id ? { ...s, lastServiceKm: kmValue } : s
+        )
+      );
+    } catch (error: any) {
       Alert.alert(
         language === 'es' ? 'Error al guardar' : 'Save error',
-        language === 'es'
-          ? 'No se pudo guardar el cambio de mantenimiento.'
-          : 'Could not save maintenance update.'
+        error?.message ??
+          (language === 'es'
+            ? 'No se pudo actualizar el servicio en Supabase.'
+            : 'Could not update maintenance item in Supabase.')
       );
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -159,68 +237,80 @@ export const MaintenanceScreen: React.FC = () => {
       />
 
       <CustomButton
-        title={language === 'es' ? 'Actualizar Lectura' : 'Update Reading'}
+        title={
+          saving
+            ? language === 'es'
+              ? 'Guardando...'
+              : 'Saving...'
+            : language === 'es'
+              ? 'Actualizar Lectura'
+              : 'Update Reading'
+        }
         onPress={handleUpdateOdometer}
       />
 
-      <View style={styles.list}>
-        {services.map((item) => {
-          const nextDueKm = item.lastServiceKm + item.intervalKm;
-          const remainingKm = nextDueKm - parsedOdometer;
+      {loading ? (
+        <ActivityIndicator style={styles.loader} color={colors.primary} size="large" />
+      ) : (
+        <View style={styles.list}>
+          {services.map((item) => {
+            const nextDueKm = item.lastServiceKm + item.intervalKm;
+            const remainingKm = nextDueKm - parsedOdometer;
 
-          let statusLabel = language === 'es' ? 'Al día' : 'Up to date';
-          let statusColor = colors.success;
-          let severity: BadgeSeverity = 'ok';
+            let statusLabel = language === 'es' ? 'Al día' : 'Up to date';
+            let statusColor = colors.success;
+            let severity: BadgeSeverity = 'ok';
 
-          if (remainingKm <= 0) {
-            statusLabel = language === 'es' ? 'Vencido' : 'Overdue';
-            statusColor = colors.error;
-            severity = 'overdue';
-          } else if (remainingKm <= 1000) {
-            statusLabel = language === 'es' ? 'Próximo' : 'Due soon';
-            statusColor = colors.warning;
-            severity = 'soon';
-          }
+            if (remainingKm <= 0) {
+              statusLabel = language === 'es' ? 'Vencido' : 'Overdue';
+              statusColor = colors.error;
+              severity = 'overdue';
+            } else if (remainingKm <= 1000) {
+              statusLabel = language === 'es' ? 'Próximo' : 'Due soon';
+              statusColor = colors.warning;
+              severity = 'soon';
+            }
 
-          return (
-            <View
-              key={item.id}
-              style={[
-                styles.card,
-                { backgroundColor: colors.card, borderColor: statusColor },
-              ]}
-            >
-              <View style={styles.cardHeader}>
-                <Text style={[styles.serviceName, { color: colors.text }]}>
-                  {language === 'es' ? item.nameEs : item.nameEn}
+            return (
+              <View
+                key={item.id}
+                style={[
+                  styles.card,
+                  { backgroundColor: colors.card, borderColor: statusColor },
+                ]}
+              >
+                <View style={styles.cardHeader}>
+                  <Text style={[styles.serviceName, { color: colors.text }]}>
+                    {language === 'es' ? item.nameEs : item.nameEn}
+                  </Text>
+                  <StatusBadge label={statusLabel} severity={severity} />
+                </View>
+
+                <Text style={[styles.metaText, { color: colors.textSecondary }]}>
+                  {language === 'es'
+                    ? `Próximo servicio: ${nextDueKm.toLocaleString()} km`
+                    : `Next service: ${nextDueKm.toLocaleString()} km`}
                 </Text>
-                <StatusBadge label={statusLabel} severity={severity} />
+
+                <Text style={[styles.remainingText, { color: statusColor }]}>
+                  {remainingKm >= 0
+                    ? language === 'es'
+                      ? `Restan ${remainingKm.toLocaleString()} km`
+                      : `${remainingKm.toLocaleString()} km remaining`
+                    : language === 'es'
+                      ? `Excedido por ${Math.abs(remainingKm).toLocaleString()} km`
+                      : `Overdue by ${Math.abs(remainingKm).toLocaleString()} km`}
+                </Text>
+
+                <CustomButton
+                  title={language === 'es' ? 'Marcar Realizado Hoy' : 'Mark Done Today'}
+                  onPress={() => handleMarkDone(item)}
+                />
               </View>
-
-              <Text style={[styles.metaText, { color: colors.textSecondary }]}>
-                {language === 'es'
-                  ? `Próximo servicio: ${nextDueKm.toLocaleString()} km`
-                  : `Next service: ${nextDueKm.toLocaleString()} km`}
-              </Text>
-
-              <Text style={[styles.remainingText, { color: statusColor }]}>
-                {remainingKm >= 0
-                  ? language === 'es'
-                    ? `Restan ${remainingKm.toLocaleString()} km`
-                    : `${remainingKm.toLocaleString()} km remaining`
-                  : language === 'es'
-                    ? `Excedido por ${Math.abs(remainingKm).toLocaleString()} km`
-                    : `Overdue by ${Math.abs(remainingKm).toLocaleString()} km`}
-              </Text>
-
-              <CustomButton
-                title={language === 'es' ? 'Marcar Realizado Hoy' : 'Mark Done Today'}
-                onPress={() => handleMarkDone(item.id)}
-              />
-            </View>
-          );
-        })}
-      </View>
+            );
+          })}
+        </View>
+      )}
     </ScrollView>
   );
 };
@@ -237,6 +327,9 @@ const styles = StyleSheet.create({
     fontSize: 22,
     fontWeight: '800',
     marginBottom: 14,
+  },
+  loader: {
+    marginTop: 28,
   },
   list: {
     marginTop: 14,
